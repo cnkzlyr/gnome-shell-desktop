@@ -13,6 +13,10 @@ import * as BrightnessManager from '../misc/brightnessManager.js';
 import * as Config from '../misc/config.js';
 import * as Components from './components.js';
 import * as CtrlAltTab from './ctrlAltTab.js';
+import * as DesktopIcons from './desktopIcons.js';
+import * as NativeBlur from './nativeBlur.js';
+import * as NativeDock from './nativeDock.js';
+import * as NativeWobbly from './nativeWobbly.js';
 import * as EndSessionDialog from './endSessionDialog.js';
 import * as ExtensionSystem from './extensionSystem.js';
 import * as ExtensionDownloader from './extensionDownloader.js';
@@ -68,6 +72,10 @@ export let screenShield = null;
 export let notificationDaemon = null;
 export let windowAttentionHandler = null;
 export let ctrlAltTabManager = null;
+export let desktopIconsManager = null;
+export let nativeDockManager = null;
+export let nativeBlurManager = null;
+export let nativeWobblyManager = null;
 export let padOsdService = null;
 export let osdWindowManager = null;
 export let osdMonitorLabeler = null;
@@ -279,6 +287,10 @@ async function _initializeUI() {
 
     layoutManager.init();
     overview.init();
+    desktopIconsManager = new DesktopIcons.DesktopIconsManager();
+    nativeDockManager = new NativeDock.NativeDockManager();
+    nativeBlurManager = new NativeBlur.NativeBlurManager(nativeDockManager);
+    nativeWobblyManager = new NativeWobbly.NativeWobblyManager();
 
     new PointerA11yTimeout.PointerA11yTimeout();
 

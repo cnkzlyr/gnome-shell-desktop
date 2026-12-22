@@ -74,6 +74,7 @@
     <file>ui/ctrlAltTab.js</file>
     <file>ui/dash.js</file>
     <file>ui/dateMenu.js</file>
+    <file>ui/desktopIcons.js</file>
     <file>ui/dialog.js</file>
     <file>ui/dnd.js</file>
     <file>ui/endSessionDialog.js</file>
@@ -99,6 +100,9 @@
     <file>ui/messageTray.js</file>
     <file>ui/modalDialog.js</file>
     <file>ui/mpris.js</file>
+    <file>ui/nativeBlur.js</file>
+    <file>ui/nativeDock.js</file>
+    <file>ui/nativeWobbly.js</file>
     <file>ui/notificationDaemon.js</file>
     <file>ui/osdMonitorLabeler.js</file>
     <file>ui/osdWindow.js</file>
