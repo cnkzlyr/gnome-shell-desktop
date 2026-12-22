@@ -894,8 +894,19 @@ class DateMenuButton extends PanelMenu.Button {
         // Default vertical wraparound keynav behavior is unwanted here
         this.menu.actor.set_keynav_flags(St.KeynavFlags.NONE);
 
-        const hbox = new St.BoxLayout({name: 'calendarArea'});
-        bin.add_child(hbox);
+        const rootVBox = new St.BoxLayout({
+            name: 'calendarArea',
+            orientation: Clutter.Orientation.VERTICAL,
+            style: 'spacing: 12px;',
+        });
+        bin.add_child(rootVBox);
+
+        const topRow = new St.BoxLayout({
+            orientation: Clutter.Orientation.HORIZONTAL,
+            style: 'spacing: 16px;',
+            x_expand: true,
+        });
+        rootVBox.add_child(topRow);
 
         this._calendar = new Calendar.Calendar();
         this._calendar.connect('selected-date-changed', (_calendar, datetime) => {
@@ -915,37 +926,36 @@ class DateMenuButton extends PanelMenu.Button {
             }
         });
 
-        // Fill up the first column
-        this._messageList = new Calendar.CalendarMessageList();
-        this._messageList.setCaptureContainer(this.menu.actor);
-        hbox.add_child(this._messageList);
-
-        // Fill up the second column
+        // Left column: Date + Calendar
         const boxLayout = new CalendarColumnLayout([this._calendar, this._date]);
-        const vbox = new St.Widget({
+        const calCol = new St.Widget({
             style_class: 'datemenu-calendar-column',
             layout_manager: boxLayout,
         });
-        boxLayout.hookup_style(vbox);
-        hbox.add_child(vbox);
+        boxLayout.hookup_style(calCol);
+        topRow.add_child(calCol);
 
-        vbox.add_child(this._date);
-        vbox.add_child(this._calendar);
+        calCol.add_child(this._date);
+        calCol.add_child(this._calendar);
 
+        // Right column: Events, World Clocks, Weather (compact side-by-side)
         const displaysBox = new St.BoxLayout({
             orientation: Clutter.Orientation.VERTICAL,
             x_expand: true,
             style_class: 'datemenu-displays-box',
+            style: 'min-width: 260px;',
         });
 
         this._displaysSection = new St.ScrollView({
             style_class: 'datemenu-displays-section vfade',
             x_expand: true,
+            y_expand: true,
             overlay_scrollbars: true,
-            vscrollbar_policy: St.PolicyType.EXTERNAL,
+            vscrollbar_policy: St.PolicyType.AUTOMATIC,
+            style: 'max-height: 330px;',
             child: displaysBox,
         });
-        vbox.add_child(this._displaysSection);
+        topRow.add_child(this._displaysSection);
 
         this._eventsItem = new EventsSection();
         displaysBox.add_child(this._eventsItem);
@@ -955,6 +965,22 @@ class DateMenuButton extends PanelMenu.Button {
 
         this._weatherItem = new WeatherSection();
         displaysBox.add_child(this._weatherItem);
+
+        // Bottom dynamic row: Notifications (auto-hides completely when empty)
+        this._notificationsSeparator = new St.Widget({
+            x_expand: true,
+            style: 'height: 1px; background-color: rgba(255, 255, 255, 0.12);',
+        });
+        rootVBox.add_child(this._notificationsSeparator);
+
+        this._messageList = new Calendar.CalendarMessageList();
+        this._messageList.setCaptureContainer(this.menu.actor);
+        this._messageList.style = 'border-right-width: 0; border-left-width: 0; max-height: 260px; padding: 0;';
+        rootVBox.add_child(this._messageList);
+
+        this._messageList._messageView?.connect('notify::empty', () => {
+            this._updateNotificationsVisibility();
+        });
 
         // Done with hbox for calendar and event list
 
@@ -1001,6 +1027,14 @@ class DateMenuButton extends PanelMenu.Button {
         // that display-specific settings, so re-use "allowSettings" here ...
         this._displaysSection.visible = Main.sessionMode.allowSettings;
 
-        this._messageList.visible = Main.sessionMode.hasNotifications && !Main.sessionMode.isGreeter;
+        this._updateNotificationsVisibility();
+    }
+
+    _updateNotificationsVisibility() {
+        const allowNotifications = Main.sessionMode.hasNotifications && !Main.sessionMode.isGreeter;
+        const hasMessages = !(this._messageList._messageView?.empty ?? true);
+        const show = allowNotifications && hasMessages;
+        this._messageList.visible = show;
+        this._notificationsSeparator.visible = show;
     }
 });
