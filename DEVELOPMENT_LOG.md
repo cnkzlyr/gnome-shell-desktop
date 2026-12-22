@@ -116,9 +116,30 @@
 
 ---
 
-## Pending Verification (Next Login / Iteration)
-- [ ] Verify desktop icon z-order (windows stay strictly on top, Firefox/Settings clicks never blocked) & left double-click on icons (`Counter-Strike 2`, `Work`, folders).
-- [ ] Verify native dock transitions cleanly with Overview + right-click app menu + Downloads stack.
-- [ ] Verify frosted glass top bar blur visibility over wallpaper.
-- [ ] Verify wobbly windows spring physics during window drag.
-- [ ] Verify CS2 under `xe` driver + `gamescope` launch options (fullscreen, smooth 120Hz mouse, zero pointer-lock loss).
+## Session 2 — 2026-12-23 (Pivot to Option A: Focused DateMenu Fork + Polished Zero-Lag Extensions + KDE Cleanup)
+
+### 8. Honest Post-Testing Review & Pivot to Option A
+- **User Prompt:** Reviewed `Screencast From 2026-12-23 02-10-43.mp4` and gave blunt, accurate feedback:
+  - `nativeDock` had square blur bleed outside rounded corners, clashed as a separate widget from GNOME's real Overview Dash, and lacked customization.
+  - `nativeBlur` on Top Bar was still overridden to solid black by `#panel` CSS.
+  - `desktopIcons` lacked Nautilus features (Spacebar Sushi preview, full file context menu, DnD).
+  - `nativeWobbly` still didn't trigger reliably.
+  - GNOME Online Accounts → Google only showed Mail/Calendar/Contacts (no Files/Drive toggle because `gvfs-google` / `libgdata` is removed in Fedora 45 / GNOME 51).
+  - Requested **Option A** + removing all leftover **KDE Plasma** apps cluttering the App Grid.
+- **Actions Taken:**
+  1. **Trimmed GNOME Shell 51.2 fork** to focus cleanly on the **Compact Adaptive `DateMenu`** (`js/ui/dateMenu.js` — Calendar left, Today/Clocks/Weather right, dynamic Notifications below that completely collapse when empty). Removed half-baked `desktopIcons.js`, `nativeDock.js`, `nativeBlur.js`, `nativeWobbly.js`. Rebuilt & installed `/opt/gnome-shell-desktop/bin/gnome-shell`.
+  2. **Re-enabled mature extensions with zero-lag configuration:**
+     - `dash-to-dock@micxgx.gmail.com` (real Overview Dash continuation, true rounded corners, full settings)
+     - `blur-my-shell@aunetx` (real frosted glass Top Bar + Dock + Overview, with `applications/blur = false` permanently so 0% lag)
+     - `compiz-windows-effect@hermes83.github.com` (real spring-mesh wobbly windows)
+     - `ding@rastersoft.com` (full Nautilus integration + Spacebar Sushi preview + `Adwaita` full-color icons)
+  3. **Switched GTK / Icon / Cursor themes to `Adwaita` / `Adwaita-dark`** (removing KDE Breeze remnants).
+  4. **Removed KDE Plasma & KDE apps** (`plasma-*`, `kwin*`, `dolphin`, `konsole`, `okular`, `ark`, `kate`, `kwrite`, `gwenview`, `spectacle`, `filelight`, `kcalc`, `qt6-qttools`, `breeze-*`, etc.) while keeping `gdm.service` active and GNOME/Steam/UYAP untouched.
+
+---
+
+## Pending Verification (After Next Log Out / Log In)
+- [ ] Verify Compact Adaptive DateMenu works cleanly in `/opt/gnome-shell-desktop/bin/gnome-shell`.
+- [ ] Verify `dash-to-dock`, `blur-my-shell` (frosted top bar/dock, `applications/blur=false`), `compiz-windows-effect`, and `ding` (Spacebar Sushi preview + Adwaita blue folders) all work with 0% lag on Intel `xe` + fixed 120Hz SDR.
+- [ ] Verify App Grid is clean with all KDE Plasma apps removed.
+- [ ] Verify CS2 under `xe` driver + `gamescope` launch options.
