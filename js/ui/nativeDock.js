@@ -19,18 +19,19 @@ const DOWNLOADS_MAX_ITEMS = 10;
 
 const NativeDockButton = GObject.registerClass(
 class NativeDockButton extends St.Button {
-    _init(app) {
+    _init(manager, app) {
         super._init({
             reactive: true,
             can_focus: true,
             track_hover: true,
             style: `
-                padding: 6px 7px;
+                padding: 5px 6px;
                 border-radius: 14px;
                 transition-duration: 120ms;
             `,
         });
 
+        this._manager = manager;
         this._app = app;
 
         const box = new St.BoxLayout({
@@ -46,7 +47,7 @@ class NativeDockButton extends St.Button {
             x_align: Clutter.ActorAlign.CENTER,
             style: `
                 width: 5px;
-                height: 5px;
+                height: 4px;
                 border-radius: 99px;
                 margin-top: 4px;
                 background-color: transparent;
@@ -58,7 +59,19 @@ class NativeDockButton extends St.Button {
         this.set_child(box);
 
         this.connect('notify::hover', () => this._updateVisuals());
-        this.connect('clicked', () => this._activate());
+        this.connect('button-press-event', (_actor, event) => {
+            const btn = event.get_button();
+            if (btn === 1) {
+                this._activate();
+                return Clutter.EVENT_STOP;
+            }
+            if (btn === 3) {
+                const [x, y] = event.get_coords();
+                this._manager.openAppContextMenu(this._app, x, y);
+                return Clutter.EVENT_STOP;
+            }
+            return Clutter.EVENT_PROPAGATE;
+        });
         this.updateRunningState();
     }
 
@@ -120,12 +133,12 @@ export class NativeDockManager {
             reactive: true,
             track_hover: true,
             style: `
-                background-color: rgba(24, 24, 28, 0.72);
-                border: 1px solid rgba(255, 255, 255, 0.14);
-                border-radius: 22px;
-                padding: 6px 10px;
-                spacing: 4px;
-                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+                background-color: rgba(28, 28, 36, 0.48);
+                border: 1px solid rgba(255, 255, 255, 0.16);
+                border-radius: 20px;
+                padding: 5px 9px;
+                spacing: 3px;
+                box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
             `,
         });
 
@@ -561,7 +574,15 @@ export class NativeDockManager {
         }, this);
 
         Main.overview.connectObject(
-            'showing', () => this._dockBox.hide(),
+            'showing', () => {
+                this._closeDownloadsStack(true);
+                this._dockBox.hide();
+                this._hotEdge.hide();
+            },
+            'hiding', () => {
+                this._closeDownloadsStack(true);
+                this._dockBox.hide();
+            },
             'hidden', () => this._updateVisibility(),
             this);
 
@@ -600,11 +621,49 @@ export class NativeDockManager {
         }
 
         for (const app of apps) {
-            const btn = new NativeDockButton(app);
+            const btn = new NativeDockButton(this, app);
             this._appsBox.add_child(btn);
         }
 
         this._reposition();
+    }
+
+    openAppContextMenu(app, x, y) {
+        if (this._activeContextMenu) {
+            this._activeContextMenu.close(BoxPointer.PopupAnimation.NONE);
+            this._activeContextMenu.destroy();
+            this._activeContextMenu = null;
+        }
+
+        Main.layoutManager.setDummyCursorGeometry(x, y, 0, 0);
+        const menu = new PopupMenu.PopupMenu(Main.layoutManager.dummyCursor, 0.0, St.Side.TOP);
+
+        menu.addAction('New Window', () => app.open_new_window(-1));
+
+        const id = app.get_id();
+        const isFav = this._favorites.isFavorite(id);
+        menu.addAction(isFav ? 'Unpin from Dock' : 'Pin to Dock', () => {
+            if (isFav)
+                this._favorites.removeFavorite(id);
+            else
+                this._favorites.addFavorite(id);
+        });
+
+        if (app.get_state() === Shell.AppState.RUNNING) {
+            menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+            menu.addAction('Quit', () => app.request_quit());
+        }
+
+        Main.uiGroup.add_child(menu.actor);
+        this._menuManager.addMenu(menu);
+        this._activeContextMenu = menu;
+        menu.connect('open-state-changed', (_m, isOpen) => {
+            if (!isOpen && this._activeContextMenu === menu) {
+                menu.destroy();
+                this._activeContextMenu = null;
+            }
+        });
+        menu.open(BoxPointer.PopupAnimation.FADE);
     }
 
     _reposition() {
@@ -663,20 +722,29 @@ export class NativeDockManager {
 
         this._isHidden = false;
         this._dockBox.show();
+        if (!this._dockBox.mapped) {
+            this._dockBox.opacity = 255;
+            this._dockBox.translation_y = 0;
+            return;
+        }
         this._dockBox.ease({
             opacity: 255,
             translation_y: 0,
-            duration: 160,
+            duration: 150,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
         });
     }
 
     _hideDock() {
         this._isHidden = true;
+        if (!this._dockBox.mapped) {
+            this._dockBox.hide();
+            return;
+        }
         this._dockBox.ease({
             opacity: 0,
-            translation_y: 28,
-            duration: 160,
+            translation_y: 24,
+            duration: 150,
             mode: Clutter.AnimationMode.EASE_OUT_QUAD,
             onComplete: () => {
                 if (this._isHidden)

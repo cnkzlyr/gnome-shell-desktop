@@ -38,6 +38,7 @@ class DesktopIconItem extends St.BoxLayout {
         this._manager = manager;
         this._entry = entry;
         this._selected = false;
+        this._lastClickTime = 0;
 
         this._icon = new St.Icon({
             gicon: entry.gicon,
@@ -69,8 +70,13 @@ class DesktopIconItem extends St.BoxLayout {
             const button = event.get_button();
             if (button === 1) {
                 this._manager.selectItem(this);
-                if (event.get_click_count() === 2)
+                const now = event.get_time();
+                if (this._lastClickTime > 0 && (now - this._lastClickTime) < 420) {
+                    this._lastClickTime = 0;
                     this.activate();
+                } else {
+                    this._lastClickTime = now;
+                }
                 return Clutter.EVENT_STOP;
             }
             if (button === 3) {
@@ -164,17 +170,24 @@ export class DesktopIconsManager {
             return Clutter.EVENT_PROPAGATE;
         });
 
-        global.window_group.add_child(this._container);
+        // Place INSIDE _backgroundGroup so Mutter strictly keeps all windows ABOVE desktop icons
         if (Main.layoutManager._backgroundGroup) {
-            global.window_group.set_child_above_sibling(
-                this._container,
-                Main.layoutManager._backgroundGroup);
+            Main.layoutManager._backgroundGroup.add_child(this._container);
+        } else {
+            global.window_group.add_child(this._container);
+            global.window_group.set_child_below_sibling(this._container, null);
         }
 
         this._updateGeometry();
         this._setupMonitor();
         this._setupSignals();
         this._refresh();
+
+        // Delayed refresh so FUSE/rclone mounts (e.g. GoogleDrive symlinks) resolve their folder icons
+        GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 4, () => {
+            this._refresh();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     _setupSignals() {
@@ -215,6 +228,10 @@ export class DesktopIconsManager {
         const workArea = Main.layoutManager.getWorkAreaForMonitor(primaryIndex);
         this._container.set_position(workArea.x, workArea.y);
         this._container.set_size(workArea.width, workArea.height);
+        if (Main.layoutManager._backgroundGroup &&
+            this._container.get_parent() === Main.layoutManager._backgroundGroup) {
+            Main.layoutManager._backgroundGroup.set_child_above_sibling(this._container, null);
+        }
     }
 
     _setupMonitor() {
@@ -252,14 +269,23 @@ export class DesktopIconsManager {
             try {
                 const keyFile = new GLib.KeyFile();
                 keyFile.load_from_file(path, GLib.KeyFileFlags.NONE);
-                if (keyFile.has_key('Desktop Entry', 'Name'))
-                    displayName = keyFile.get_locale_string('Desktop Entry', 'Name', null);
+                if (keyFile.has_key('Desktop Entry', 'Name')) {
+                    try {
+                        displayName = keyFile.get_string('Desktop Entry', 'Name');
+                    } catch {
+                        // ignore
+                    }
+                }
                 if (keyFile.has_key('Desktop Entry', 'Icon')) {
-                    const iconStr = keyFile.get_string('Desktop Entry', 'Icon');
-                    if (iconStr) {
-                        gicon = iconStr.startsWith('/')
-                            ? Gio.FileIcon.new(Gio.File.new_for_path(iconStr))
-                            : Gio.ThemedIcon.new(iconStr);
+                    try {
+                        const iconStr = keyFile.get_string('Desktop Entry', 'Icon');
+                        if (iconStr) {
+                            gicon = iconStr.startsWith('/')
+                                ? Gio.FileIcon.new(Gio.File.new_for_path(iconStr))
+                                : Gio.ThemedIcon.new(iconStr);
+                        }
+                    } catch {
+                        // ignore
                     }
                 }
             } catch {

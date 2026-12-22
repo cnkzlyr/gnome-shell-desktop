@@ -4,9 +4,9 @@ import Meta from 'gi://Meta';
 
 const TILES_X = 8;
 const TILES_Y = 8;
-const STIFFNESS = 0.22;
-const DAMPING = 0.74;
-const MAX_OFFSET = 42.0;
+const STIFFNESS = 0.24;
+const DAMPING = 0.76;
+const MAX_OFFSET = 55.0;
 
 const NativeWobblyEffect = GObject.registerClass(
 class NativeWobblyEffect extends Clutter.DeformEffect {
@@ -15,8 +15,9 @@ class NativeWobblyEffect extends Clutter.DeformEffect {
         this.set_n_tiles(TILES_X, TILES_Y);
 
         this._actor = actor;
-        this._lastX = actor.x;
-        this._lastY = actor.y;
+        const [ax, ay] = actor.get_position();
+        this._lastX = ax;
+        this._lastY = ay;
         this._velX = 0;
         this._velY = 0;
         this._offX = 0;
@@ -47,13 +48,14 @@ class NativeWobblyEffect extends Clutter.DeformEffect {
             return;
         }
 
-        const dx = this._actor.x - this._lastX;
-        const dy = this._actor.y - this._lastY;
-        this._lastX = this._actor.x;
-        this._lastY = this._actor.y;
+        const [ax, ay] = this._actor.get_position();
+        const dx = ax - this._lastX;
+        const dy = ay - this._lastY;
+        this._lastX = ax;
+        this._lastY = ay;
 
-        this._offX = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, this._offX - dx * 0.45));
-        this._offY = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, this._offY - dy * 0.45));
+        this._offX = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, this._offX - dx * 0.65));
+        this._offY = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, this._offY - dy * 0.65));
 
         this._velX = (this._velX - this._offX * STIFFNESS) * DAMPING;
         this._velY = (this._velY - this._offY * STIFFNESS) * DAMPING;
@@ -63,15 +65,19 @@ class NativeWobblyEffect extends Clutter.DeformEffect {
         this.invalidate();
 
         if (!this._dragging &&
-            Math.abs(this._offX) < 0.3 && Math.abs(this._offY) < 0.3 &&
-            Math.abs(this._velX) < 0.2 && Math.abs(this._velY) < 0.2) {
+            Math.abs(this._offX) < 0.35 && Math.abs(this._offY) < 0.35 &&
+            Math.abs(this._velX) < 0.25 && Math.abs(this._velY) < 0.25) {
             this.stop();
         }
     }
 
-    vfunc_deform_vertex(_width, _height, vertex) {
-        // Bottom of window lags slightly behind top during drag (natural spring wobble)
-        const factor = vertex.ty * vertex.ty;
+    vfunc_modify_paint_volume(_pv) {
+        return false;
+    }
+
+    vfunc_deform_vertex(width, height, vertex) {
+        const ty = height > 0 ? (vertex.y / height) : 0;
+        const factor = ty * ty;
         vertex.x += this._offX * factor;
         vertex.y += this._offY * factor;
     }
@@ -91,9 +97,13 @@ export class NativeWobblyManager {
     constructor() {
         this._activeEffects = new Map();
 
+        const isMoveOp = op =>
+            op === Meta.GrabOp.MOVING ||
+            (Meta.GrabOp.MOVING_UNCONSTRAINED !== undefined && op === Meta.GrabOp.MOVING_UNCONSTRAINED);
+
         global.display.connectObject(
             'grab-op-begin', (_display, window, op) => {
-                if (op !== Meta.GrabOp.MOVING || !window || window.is_fullscreen())
+                if (!isMoveOp(op) || !window || window.is_fullscreen())
                     return;
 
                 const actor = window.get_compositor_private();
@@ -116,7 +126,7 @@ export class NativeWobblyManager {
                 });
             },
             'grab-op-end', (_display, window, op) => {
-                if (op !== Meta.GrabOp.MOVING || !window)
+                if (!isMoveOp(op) || !window)
                     return;
 
                 const actor = window.get_compositor_private();
